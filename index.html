@@ -166,6 +166,14 @@ input,select{width:100%;min-height:54px;padding:8px 12px;border:3px solid #cbd5e
 #sammelKontrollBox .btn{font-size:23px;min-height:55px;flex-shrink:0}
 #sammelKontrollBox .werkblock{border:1px solid #ccd5df;border-radius:10px;margin-bottom:12px;overflow:hidden}
 #sammelKontrollBox .werkhead{padding:10px;font-weight:bold}
+
+#sammelKontrollBox .skArtikel{cursor:pointer}
+#sammelKontrollBox .skToggle{font:inherit;font-weight:bold;color:#125aa5;background:none;border:0;text-align:left;padding:8px 0;cursor:pointer;overflow-wrap:anywhere;width:100%}
+#sammelKontrollBox td:nth-child(2),#sammelKontrollBox th:nth-child(2){text-align:right}
+#sammelKontrollBox .skDetail{background:#edf2f7;padding:8px 12px 12px 24px}
+#sammelKontrollBox .skDetail table{font-size:clamp(15px,2vw,21px)}
+#sammelKontrollBox .skSum{background:#f0f3f6;font-weight:bold}
+#sammelKontrollBox .skHint{font-size:17px;color:#526477;margin:4px 0 10px}
 @media print{#sammelKontrollBox{display:none!important}}
 </style></head><body><main>
 <h1>📦 W1 – Versand</h1>
@@ -475,7 +483,26 @@ let skData=null,skModus='',skBusy=false,skVonStorno=false;
 const skBox=$('sammelKontrollBox'),skFmt=n=>Number(n).toLocaleString('de-DE');
 function skTag(gruppe){const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});const heute=f.format(new Date());const d=new Date(heute+'T12:00:00Z');if(gruppe==='Gestern')d.setUTCDate(d.getUTCDate()-1);return f.format(d);}
 function skRender(d){
- $('skInhalt').innerHTML=d.werke.map(w=>'<section class="werkblock"><div class="werkhead" style="background:'+(w.werk==='5113'?'#dce6f1':'#d9f2d5')+'">Werk '+esc(w.werk)+' – '+esc(w.ort)+' · '+w.anzahl+' Paletten</div><table><thead><tr><th>Nr.</th><th>Kopfmaterialnummer</th><th>Stückzahl</th></tr></thead><tbody>'+w.paletten.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.kopf)+'</td><td><b>'+skFmt(p.menge)+'</b></td></tr>').join('')+'</tbody></table><div class="werkhead">'+w.anzahl+' Paletten · '+skFmt(w.menge)+' Stück</div></section>').join('')+'<p><b>Insgesamt: '+d.anzahl+' Paletten · '+skFmt(d.gesamtmenge)+' Stück</b></p>'+(d.offen&&d.tag===d.heute?'<p class="gelbnote">Achtung: '+d.offen+' noch offene Paletten. Diese sind nicht enthalten.</p>':'');
+ function werkTabelle(w){
+  const gruppen=new Map();
+  for(const p of w.paletten){
+   const kopf=String(p.kopf||'Ohne Kopfmaterialnummer');
+   if(!gruppen.has(kopf))gruppen.set(kopf,{anzahl:0,menge:0,ls:new Map()});
+   const g=gruppen.get(kopf), nr=String(p.lieferschein||'Ohne LS-Nr.');
+   if(!g.ls.has(nr))g.ls.set(nr,{anzahl:0,menge:0});
+   const l=g.ls.get(nr);g.anzahl++;g.menge+=Number(p.menge);l.anzahl++;l.menge+=Number(p.menge);
+  }
+  const rows=[...gruppen].map(([kopf,g],i)=>{
+   const id='skDetail-'+w.werk+'-'+i;
+   const details=[...g.ls].sort((a,b)=>a[0].localeCompare(b[0],'de',{numeric:true})).map(([nr,l])=>'<tr><td>'+esc(nr)+'</td><td>'+l.anzahl+'</td><td>'+skFmt(l.menge)+'</td></tr>').join('');
+   return '<tr class="skArtikel" data-detail="'+id+'"><td><button type="button" class="skToggle" aria-expanded="false" aria-controls="'+id+'"><span aria-hidden="true">▸</span> '+esc(kopf)+'</button></td><td><b>'+g.anzahl+'</b></td><td>'+skFmt(g.menge)+'</td></tr><tr id="'+id+'" hidden><td colspan="3" class="skDetail"><table><thead><tr><th>LS-Nr.</th><th>Paletten</th><th>Stückzahl</th></tr></thead><tbody>'+details+'</tbody></table></td></tr>';
+  }).join('');
+  return '<section class="werkblock"><div class="werkhead" style="background:'+(w.werk==='5113'?'#dce6f1':'#d9f2d5')+'">Werk '+esc(w.werk)+' – '+esc(w.ort)+'</div><table><thead><tr><th>Kopfmaterialnummer</th><th>Paletten</th><th>Stückzahl</th></tr></thead><tbody>'+rows+'<tr class="skSum"><td>Gesamt Werk</td><td>'+w.anzahl+'</td><td>'+skFmt(w.menge)+'</td></tr></tbody></table></section>';
+ }
+ $('skInhalt').innerHTML='<p class="skHint">Für Details auf die Kopfmaterialnummer tippen.</p>'+d.werke.map(werkTabelle).join('')+'<p><b>Insgesamt: '+d.anzahl+' Paletten · '+skFmt(d.gesamtmenge)+' Stück</b></p>'+(d.offen&&d.tag===d.heute?'<p class="gelbnote">Achtung: '+d.offen+' noch offene Paletten. Diese sind nicht enthalten.</p>':'');
+ for(const row of $('skInhalt').querySelectorAll('.skArtikel'))row.addEventListener('click',()=>{
+  const detail=$(row.dataset.detail),button=row.querySelector('button');detail.hidden=!detail.hidden;button.setAttribute('aria-expanded',String(!detail.hidden));button.querySelector('span').textContent=detail.hidden?'▸':'▾';
+ });
  $('skJa').disabled=!(d.anzahl>0||(skModus==='korrektur'&&d.storniert>0));
  $('skStatus').textContent='Datum: '+d.datum+(skModus==='korrektur'?' – KORRIGIERTE FASSUNG':'');
  if($('skJa').disabled)$('skStatus').textContent+=' · Keine gültigen Lieferpositionen vorhanden.';
