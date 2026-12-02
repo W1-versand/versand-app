@@ -158,6 +158,15 @@ input,select{width:100%;min-height:54px;padding:8px 12px;border:3px solid #cbd5e
 #stornoBox .entry{border:1px solid #b7c8da;border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px;font-size:19px}
 #stornoBox .btn{font-size:21px;min-height:48px}
 @media print{#stornoBox{display:none!important}}
+#sammelKontrollBox{position:fixed;inset:0;background:#000b;z-index:48;padding:10px;display:flex;align-items:center;justify-content:center}
+#sammelKontrollBox .panel{background:white;border-radius:18px;width:min(950px,100%);max-height:96dvh;display:flex;flex-direction:column;gap:8px;padding:14px;overflow:auto}
+#sammelKontrollBox table{width:100%;border-collapse:collapse;font-size:clamp(16px,2.5vw,25px)}
+#sammelKontrollBox td,#sammelKontrollBox th{padding:7px;border-bottom:1px solid #ccd5df;text-align:left}
+#sammelKontrollBox td:last-child,#sammelKontrollBox th:last-child{text-align:right}
+#sammelKontrollBox .btn{font-size:23px;min-height:55px;flex-shrink:0}
+#sammelKontrollBox .werkblock{border:1px solid #ccd5df;border-radius:10px;margin-bottom:12px;overflow:hidden}
+#sammelKontrollBox .werkhead{padding:10px;font-weight:bold}
+@media print{#sammelKontrollBox{display:none!important}}
 </style></head><body><main>
 <h1>📦 W1 – Versand</h1>
 <p id="status" role="status">Bereit für den nächsten Begleitschein.</p>
@@ -201,8 +210,8 @@ input,select{width:100%;min-height:54px;padding:8px 12px;border:3px solid #cbd5e
 </main>
 <div id="ueber" hidden><div class="box"><p id="ueberText"></p><button class="btn green" id="ueberJa"></button><button class="btn secondary" id="ueberNein" style="width:100%;font-size:24px;min-height:70px"></button></div></div>
 <div id="sonderBox" hidden><div class="box"><h2>Sonderaufgabe wählen</h2><div id="sonderListe" style="display:flex;flex-direction:column;gap:10px"></div><div id="sonderFrei" hidden style="display:flex;flex-direction:column;gap:10px"><input id="sonderText" maxlength="60" placeholder="Sonderaufgabe eintippen"><button class="btn green" id="sonderOk" type="button">✓ ÜBERNEHMEN</button></div><button class="btn secondary" id="sonderZurueck" type="button" style="width:100%;font-size:24px;min-height:70px">ZURÜCK</button></div></div>
-<div id="stornoBox" hidden><div class="panel"><h2 style="margin:0">Lieferscheine korrigieren</h2><div class="row"><button class="btn secondary" id="stornoHeute">Heute</button><button class="btn secondary" id="stornoGestern">Gestern</button><button class="btn secondary" id="stornoClose">ZURÜCK</button></div><div id="stornoStatus" role="status"></div><div id="stornoList"></div></div></div>
-<div id="druck"></div>
+<div id="stornoBox" hidden><div class="panel"><h2 style="margin:0">Lieferscheine korrigieren</h2><div class="row"><button class="btn secondary" id="stornoHeute">Heute</button><button class="btn secondary" id="stornoGestern">Gestern</button><button class="btn secondary" id="stornoClose">ZURÜCK</button></div><button class="btn green" id="stornoSammel" type="button">Korrigierten Sammellieferschein erneut senden</button><div id="stornoStatus" role="status"></div><div id="stornoList"></div></div></div>
+<div id="sammelKontrollBox" hidden><div class="panel" role="dialog" aria-modal="true" aria-labelledby="skTitel"><h2 id="skTitel" style="margin:0">Sammellieferschein – Kontrolle</h2><div id="skStatus" role="status"></div><div id="skInhalt"></div><button class="btn green" id="skJa" disabled>✓ ALLES RICHTIG – MAIL SENDEN</button><button class="btn" id="skKorrektur" style="background:#ffe29a;color:#674000">LIEFERSCHEINE KORRIGIEREN</button><button class="btn secondary" id="skZurueck" style="width:100%">ZURÜCK</button></div></div><div id="druck"></div>
 <div id="w1Keyboard" hidden aria-label="Eingabetastatur"><div class="panel"><div id="w1KbTitle" class="heading">Eingabe</div><div id="w1KbDisplay" class="display" aria-live="polite"></div><div id="w1KbKeys" class="keys"></div><div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:10px"><button type="button" id="w1KbBack" class="done" style="background:#e5edf5;color:#174c80;font-size:21px">↩ ZURÜCK</button><button type="button" id="w1KbDone" class="done" style="margin-top:0">✓ ÜBERNEHMEN</button></div></div></div>
 
 <script>
@@ -456,24 +465,33 @@ async function drucken(list){
   '<table class="pos"><thead><tr><th>Charge</th><th class="num">Stückzahl</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+esc(p.charge)+'</td><td class="num">'+fmt(p.menge)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>Gesamtstückzahl</th><th class="num">'+fmt(sum)+'</th></tr>'+so+'</tfoot></table></td></tr></tbody></table></article>';}).join('');
  const t0=document.title;document.title='Lieferschein';window.print();document.title=t0;setTimeout(()=>{$('druck').innerHTML='';},1000);return true;}
 window.w1Drucken=drucken;
-$('sammel').addEventListener('click',async()=>{try{const d=await call('w1SammelHeute');const z=d.zeilen||[];if(!z.length){await frage('Heute wurden noch keine Lieferscheine abgeschlossen.','OK');return;}
+function sammelDrucken(d){const z=d.zeilen||[];
  const fmt=n=>Number(n).toLocaleString('de-DE'),dat=d.tag.slice(8,10)+'.'+d.tag.slice(5,7)+'.'+d.tag.slice(0,4);let gesamt=0;
  const teile=['5113','5125'].map(w=>{const t=z.filter(x=>x.werk===w);if(!t.length)return '';const sum=t.reduce((s,x)=>s+x.menge,0);gesamt+=sum;
   return '<h2 style="font-size:16px;margin:16px 0 4px">Werk '+w+' – '+(w==='5113'?'Wagenfeld':'Diepholz')+'</h2><table class="pos"><thead><tr><th>LS-Nr.</th><th>Materialnummer</th><th>Kopfmaterialnummer</th><th>Bezeichnung</th><th>Rahmenvertrag</th><th class="num">Menge</th></tr></thead><tbody>'+t.map(x=>'<tr><td>'+esc(x.nr)+'</td><td>'+esc(x.material)+'</td><td>'+esc(x.kopf)+'</td><td>'+esc(x.bezeichnung)+'</td><td>'+esc(x.vertrag)+'</td><td class="num">'+fmt(x.menge)+'</td></tr>').join('')+'</tbody><tfoot><tr><th colspan="5">Summe Werk '+w+'</th><th class="num">'+fmt(sum)+'</th></tr></tfoot></table>';}).join('');
  $('druck').innerHTML='<article class="sammel"><table class="rahmen"><thead><tr><td><div></div></td></tr></thead><tfoot><tr><td><div></div></td></tr></tfoot><tbody><tr><td class="inhalt"><div class="head"><h1>Sammellieferschein W1</h1><div>Datum: '+dat+'</div></div>'+teile+'<p style="margin-top:14px"><strong>Gesamtmenge: '+fmt(gesamt)+'</strong></p></td></tr></tbody></table></article>';
- const t0=document.title;document.title='Sammellieferschein';window.print();document.title=t0;setTimeout(()=>{$('druck').innerHTML='';},1000);}catch(e){await frage('Nicht möglich: '+(e.message||e),'OK');}});
-$('sammelMail').addEventListener('click',async()=>{
- const b=$('sammelMail');b.disabled=true;
- try{
-  const info=await call('w1SammelMailInfo');
-  if(!await frage('Sammellieferschein heute (ohne Preise) an '+info.adresse+' senden?','✓ MAIL SENDEN','ZURÜCK'))return;
-  status('⏳ Sammellieferschein wird versendet …');
-  const r=await call('w1SammelMailSenden',info.adresse);
-  status('✓ Sammellieferschein per Mail versendet.');
-  await frage('Mail versendet an '+r.adresse,'OK');
- }catch(e){status('Mailversand nicht bestätigt.');await frage('Mailversand nicht bestätigt: '+(e.message||e)+'. Vor erneutem Versand bitte prüfen.','OK');}
- finally{b.disabled=false;}
-});
+ const st=document.getElementById('seitenstil');if(st)st.textContent='';const t0=document.title;document.title='Sammellieferschein';window.print();document.title=t0;setTimeout(()=>{$('druck').innerHTML='';},1000);}
+let skData=null,skModus='',skBusy=false,skVonStorno=false;
+const skBox=$('sammelKontrollBox'),skFmt=n=>Number(n).toLocaleString('de-DE');
+function skTag(gruppe){const f=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'});const heute=f.format(new Date());const d=new Date(heute+'T12:00:00Z');if(gruppe==='Gestern')d.setUTCDate(d.getUTCDate()-1);return f.format(d);}
+function skRender(d){
+ $('skInhalt').innerHTML=d.werke.map(w=>'<section class="werkblock"><div class="werkhead" style="background:'+(w.werk==='5113'?'#dce6f1':'#d9f2d5')+'">Werk '+esc(w.werk)+' – '+esc(w.ort)+' · '+w.anzahl+' Paletten</div><table><thead><tr><th>Nr.</th><th>Kopfmaterialnummer</th><th>Stückzahl</th></tr></thead><tbody>'+w.paletten.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+esc(p.kopf)+'</td><td><b>'+skFmt(p.menge)+'</b></td></tr>').join('')+'</tbody></table><div class="werkhead">'+w.anzahl+' Paletten · '+skFmt(w.menge)+' Stück</div></section>').join('')+'<p><b>Insgesamt: '+d.anzahl+' Paletten · '+skFmt(d.gesamtmenge)+' Stück</b></p>'+(d.offen&&d.tag===d.heute?'<p class="gelbnote">Achtung: '+d.offen+' noch offene Paletten. Diese sind nicht enthalten.</p>':'');
+ $('skJa').disabled=!(d.anzahl>0||(skModus==='korrektur'&&d.storniert>0));
+ $('skStatus').textContent='Datum: '+d.datum+(skModus==='korrektur'?' – KORRIGIERTE FASSUNG':'');
+ if($('skJa').disabled)$('skStatus').textContent+=' · Keine gültigen Lieferpositionen vorhanden.';
+}
+function skClose(){if(skBusy)return;skBox.hidden=true;skData=null;}
+async function skOpen(modus,tag){if(skBusy)return;skBusy=true;skModus=modus;skVonStorno=!$('stornoBox').hidden;skData=null;skBox.hidden=false;$('skInhalt').replaceChildren();$('skStatus').textContent='Kontrollübersicht wird geladen …';$('skJa').disabled=true;$('skJa').textContent=modus==='druck'?'✓ ALLES RICHTIG – DRUCKEN':'✓ ALLES RICHTIG – MAIL SENDEN';try{skData=await call('w1SammelKontrolle',tag||'');skRender(skData);}catch(e){$('skStatus').textContent='Fehler: '+(e.message||e);}finally{skBusy=false;}}
+$('sammel').onclick=()=>skOpen('druck');$('sammelMail').onclick=()=>skOpen('mail');
+$('skZurueck').onclick=skClose;
+$('skKorrektur').onclick=()=>{if(skBusy)return;const tag=skData?.tag;skClose();stornoTag=tag===skTag('Gestern')?'Gestern':'Heute';$('stornoBox').hidden=false;stLoad();};
+$('skJa').onclick=async()=>{if(skBusy||!skData)return;skBusy=true;$('skJa').disabled=true;const d=skData;let mailBegonnen=false;try{
+ const aktuell=await call('w1SammelKontrolle',d.tag);if(aktuell.pruefwert!==d.pruefwert){skData=aktuell;skRender(aktuell);$('skStatus').textContent+=' · Daten geändert – bitte erneut prüfen.';return;}
+ if(skModus==='druck'){const dr=await call('w1SammelHeute');const nach=await call('w1SammelKontrolle',d.tag);if(dr.tag!==d.tag||nach.pruefwert!==d.pruefwert)throw Error('Daten geändert. Bitte Übersicht erneut öffnen.');skBox.hidden=true;sammelDrucken(dr);status('Sammellieferschein zum Druck übergeben.');}
+ else{const info=await call('w1SammelMailInfo');$('skStatus').textContent='Mail wird übergeben …';mailBegonnen=true;await call('w1SammelMailSenden',info.adresse,d.tag,skModus==='korrektur',d.pruefwert);skBox.hidden=true;status('✓ Sammellieferschein an Mailautomatik übergeben.');await frage('Sammellieferschein an Mailautomatik übergeben.','OK');}
+ skData=null;
+ }catch(e){$('skStatus').textContent=(mailBegonnen?'Mailversand nicht bestätigt. Vor erneutem Versand bitte prüfen: ':'Nicht möglich: ')+(e.message||e);skData=null;}
+ finally{skBusy=false;if(skData&&!skBox.hidden)$('skJa').disabled=false;}};
 $('finish').addEventListener('click',async()=>{if(!hasData)return;const list=window.w1LastData.positionen;
  if(!await frage(list.length+' Palette(n) = '+gruppen(list).size+' Lieferschein(e) im Format A5 werden jetzt gedruckt.','✓ JA, DRUCKEN','ZURÜCK'))return;
  $('finish').disabled=true;status('⏳ Lieferscheine werden erstellt …');
@@ -498,8 +516,9 @@ function stRender(){
 }
 async function stLoad(){stornoBusy=true;$('stornoStatus').textContent='Liste wird geladen …';stornoList.replaceChildren();try{stornoData=await call('w1StornoListe');stRender();$('stornoStatus').textContent='';}catch(e){$('stornoStatus').textContent='Fehler: '+(e.message||e);}finally{stornoBusy=false;}}
 function stGrund(p,umfang){if(stornoBusy)return;stornoList.replaceChildren();stText(stornoList,(umfang==='POSITION'?'Einzelne Palette: '+p.menge+' Stück, Charge '+p.charge:'Gesamter Lieferschein')+' · '+(p.lieferschein||'Noch offen'));stText(stornoList,'Stornogrund auswählen:');for(const g of stornoData.gruende||[])stornoList.appendChild(stButton(g,()=>stCancel(p,umfang,g)));stornoList.appendChild(stButton('Zurück',stRender));}
-async function stCancel(p,umfang,grund){if(stornoBusy)return;stornoBusy=true;try{if(!await frage((umfang==='POSITION'?'Nur diese Palette ('+p.menge+' Stück, Charge '+p.charge+')':'Gesamten Lieferschein '+p.lieferschein)+' wirklich stornieren? Grund: '+grund,'JA – STORNIEREN','ABBRECHEN')){stRender();return;}const r=await call('w1Stornieren',p.id,umfang,grund);await init();await stLoad();stornoBusy=true;await frage(r.anzahl+' Palette(n) storniert.'+(r.lieferschein?' Alten Papierlieferschein aussortieren. Falls bereits versendet, korrigierten Sammellieferschein nachreichen.':''),'OK');if(r.lieferschein)await stPrint(r.lieferschein,true);}catch(e){await frage('Stornierung nicht bestätigt: '+(e.message||e)+'. Bitte Liste prüfen, bevor erneut storniert wird.','OK');await stLoad();}finally{stornoBusy=false;}}
+async function stCancel(p,umfang,grund){if(stornoBusy)return;stornoBusy=true;try{if(!await frage((umfang==='POSITION'?'Nur diese Palette ('+p.menge+' Stück, Charge '+p.charge+')':'Gesamten Lieferschein '+p.lieferschein)+' wirklich stornieren? Grund: '+grund,'JA – STORNIEREN','ABBRECHEN')){stRender();return;}const r=await call('w1Stornieren',p.id,umfang,grund);await init();await stLoad();stornoBusy=true;await frage(r.anzahl+' Palette(n) storniert.'+(r.lieferschein?' Alten Papierlieferschein aussortieren. Falls bereits versendet, korrigierten Sammellieferschein nachreichen.':''),'OK');if(r.lieferschein){await stPrint(r.lieferschein,true);if(await frage('Korrigierten Sammellieferschein für diesen Tag jetzt erneut senden?','KONTROLLÜBERSICHT ÖFFNEN','SPÄTER'))await skOpen('korrektur',p.tag||skTag(p.tagesgruppe));}}catch(e){await frage('Stornierung nicht bestätigt: '+(e.message||e)+'. Bitte Liste prüfen, bevor erneut storniert wird.','OK');await stLoad();}finally{stornoBusy=false;}}
 async function stPrint(nr,intern=false){if(stornoBusy&&!intern)return;stornoBusy=true;try{const d=await call('w1StornoLieferscheinLaden',nr);if(!d.positionen.length){await frage('Lieferschein '+nr+' vollständig storniert. Kein neuer Lieferschein.','OK');return;}if(!await frage('Lieferschein '+nr+' mit '+d.gesamtmenge+' Stück drucken?','DRUCKEN','ZURÜCK'))return;await drucken(d.positionen.map(p=>({...p,lsDatum:d.datum,korrigiert:d.korrigiert})));}catch(e){await frage('Druck nicht möglich: '+(e.message||e),'OK');}finally{stornoBusy=false;}}
+$('stornoSammel').onclick=()=>{if(!stornoBusy)skOpen('korrektur',skTag(stornoTag));};
 $('stornoOpen').onclick=()=>{stornoTag='Heute';stornoBox.hidden=false;stLoad();};
 $('stornoClose').onclick=()=>{if(!stornoBusy)stornoBox.hidden=true;};
 $('stornoHeute').onclick=()=>{if(!stornoBusy){stornoTag='Heute';stRender();}};
