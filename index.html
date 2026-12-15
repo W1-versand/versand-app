@@ -486,7 +486,7 @@ async function drucken(list){
   return '<article class="ls"><table class="rahmen"><thead><tr><td><div></div></td></tr></thead><tfoot><tr><td><div></div></td></tr></tfoot><tbody><tr><td class="inhalt"><div class="kopf"><div class="firma">'+esc(br.firma||'')+'</div><div class="adr">'+esc(br.adresse||'')+'</div></div>'+
   '<div class="empf"><div class="links">'+esc(kunde||'')+'<div class="werkzeile">Werk '+esc(f.werk)+' – '+werk+'</div></div><div class="rechts"><p><strong>Materialnummer:</strong> '+esc(f.material)+'</p><p><strong>Kopfmaterialnummer:</strong> '+esc(f.kopf||'')+'</p><p><strong>Bezeichnung:</strong> '+esc(f.bezeichnung)+'</p><p><strong>Rahmenvertrag:</strong> '+esc(f.vertrag)+'</p></div></div>'+
   versandHinweis+'<div class="lsz">Rücklieferschein Nr. '+esc(no)+(f.korrigiert?' – KORRIGIERTE FASSUNG':'')+'<span>Datum: '+esc(f.lsDatum||heute)+'</span></div>'+
-  '<table class="pos"><thead><tr><th>Charge</th><th class="num">Stückzahl</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+esc(p.charge)+'</td><td class="num">'+fmt(p.menge)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>Gesamtstückzahl</th><th class="num">'+fmt(sum)+'</th></tr>'+so+'</tfoot></table></td></tr></tbody></table></article>';}).join('');
+  '<table class="pos"><thead><tr><th>Charge</th><th class="num">Stückzahl</th></tr></thead><tbody>'+rows.map(p=>'<tr><td>'+esc(p.charge)+'</td><td class="num">'+fmt(p.menge)+'</td></tr>').join('')+'</tbody><tfoot><tr><th>Gesamtstückzahl</th><th class="num">'+fmt(sum)+'</th></tr>'+so+'</tfoot></table></td></tr></tbody></table></article>';}).map(ls=>ls.repeat(2)).join('');
  const t0=document.title;document.title='Lieferschein';window.print();document.title=t0;setTimeout(()=>{$('druck').innerHTML='';},1000);return true;}
 window.w1Drucken=drucken;
 function sammelDrucken(d){const z=d.zeilen||[];
@@ -536,7 +536,7 @@ $('skJa').onclick=async()=>{if(skBusy||!skData)return;skBusy=true;$('skJa').disa
  }catch(e){$('skStatus').textContent=(mailBegonnen?'Mailversand nicht bestätigt. Vor erneutem Versand bitte prüfen: ':'Nicht möglich: ')+(e.message||e);skData=null;}
  finally{skBusy=false;if(skData&&!skBox.hidden)$('skJa').disabled=false;}};
 $('finish').addEventListener('click',async()=>{if(!hasData)return;const list=window.w1LastData.positionen;
- if(!await frage(list.length+' Palette(n) = '+gruppen(list).size+' Lieferschein(e) im Format A5 werden jetzt gedruckt.','✓ JA, DRUCKEN','ZURÜCK'))return;
+ if(!await frage(list.length+' Palette(n) = '+gruppen(list).size+' Lieferschein(e) im Format A5 werden jetzt jeweils 2-mal gedruckt.','✓ JA, DRUCKEN','ZURÜCK'))return;
  $('finish').disabled=true;status('⏳ Lieferscheine werden erstellt …');
  try{const d=await call('w1VersandAbschliessen');await drucken(d.positionen||[]);await init();status('✓ Fertig. Nächster Begleitschein bitte.');}
  catch(e){status('');await frage('Abschließen nicht möglich: '+(e.message||e),'OK');}
